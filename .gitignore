@@ -1,5 +1,26 @@
+# Build directories
 build/
+out/
+
+# IDE & Editor files
+.vscode/
+.idea/
 .cache/
+*.swp
+*.swo
+*~
+
+# Compiled artifacts
+*.o
+*.d
+*.elf
+*.bin
+*.hex
+*.map
+*.upd
+compile_commands.json
+
+# Local config & Python cache
 config.mk
 __pycache__/
 *.pyc
