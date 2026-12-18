@@ -111,6 +111,6 @@ make BOARD=default_f407 flash-app   # Writes reference app.bin @ 0x08010000
 
 Licensed under the **MIT License (Attribution Required)** — see [LICENSE](LICENSE).
 
-- **Company**: OpenApptNZ.com
+- **Company**: [OpenApptNZ.com](https://OpenApptNZ.com)
 - **Author**: Nikole
 - **Co-Author**: Gemini

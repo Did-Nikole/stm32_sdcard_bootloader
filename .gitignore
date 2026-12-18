@@ -24,3 +24,6 @@ compile_commands.json
 config.mk
 __pycache__/
 *.pyc
+
+AGENTS.md
+.clangd
