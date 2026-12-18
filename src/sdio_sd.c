@@ -144,16 +144,9 @@ bool sd_init(void)
     RCC->APB2RSTR &= ~RCC_APB2RSTR_SDIORST;
 #endif
 
-    /* Init clock <= 400 kHz:
-     *   F1: SDIOCLK = HCLK (72 MHz) -> div 178 => 72 / 180 = 400 kHz
-     *   F2/F4/F7: SDIOCLK = PLL48 (48 MHz) -> div 118 => 48 / 120 = 400 kHz */
-#ifdef BTL_FAMILY_F1
-    uint32_t init_div = 178UL;
-    uint32_t xfer_div = 1UL; /* 72 MHz / (1 + 2) = 24 MHz */
-#else
-    uint32_t init_div = 118UL;
-    uint32_t xfer_div = 0UL; /* 48 MHz / (0 + 2) = 24 MHz */
-#endif
+    /* Init clock <= 400 kHz and transfer clock <= 24 MHz (auto-calculated in boot_config.h). */
+    uint32_t init_div = BTL_SDIO_INIT_DIV;
+    uint32_t xfer_div = BTL_SDIO_XFER_DIV;
 
     SDIO->POWER = SDIO_POWER_PWRCTRL_ON;
     SDIO->CLKCR = init_div | SDIO_CLKCR_CLKEN;

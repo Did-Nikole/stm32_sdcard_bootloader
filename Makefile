@@ -36,6 +36,7 @@ endif
 
 # ---- Defaults (PB2 WS2812B, 4-bit Quad SDIO, HW CD on PC7, no EEPROM) ----
 MCU                     ?= stm32f407zet6
+CLK_SOURCE              ?= hse
 HSE_HZ                  ?= 0
 LED_TYPE                ?= ws2812b
 LED_PORT                ?= B
@@ -64,6 +65,7 @@ ifeq ($(filter clean all-boards list-mcus,$(MAKECMDGOALS)),)
 _GEN_STATUS := $(shell $(PYTHON) tools/gen_config.py \
 	--out-dir "$(BUILD_DIR)" \
 	--mcu "$(MCU)" \
+	--clk-source "$(CLK_SOURCE)" \
 	--hse-hz "$(HSE_HZ)" \
 	--led-type "$(LED_TYPE)" \
 	--led-port "$(LED_PORT)" \

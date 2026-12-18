@@ -6,6 +6,7 @@
  * Licensed under the MIT License (Attribution Required).
  */
 
+#include <stdbool.h>
 #include "clock.h"
 #include "stm32_regs.h"
 
@@ -39,18 +40,31 @@ void system_clock_init(void)
     RCC->APB1ENR |= RCC_APB1ENR_PWREN;
     (void)RCC->APB1ENR;
 
+#if BTL_USE_HSI
+    /* Crystal-less mode: use internal 8 MHz HSI (PLL input = HSI/2 = 4 MHz). */
+    RCC->CR |= RCC_CR_HSION;
+    while (((RCC->CR & RCC_CR_HSIRDY) == 0UL) && (loops < CLOCK_TIMEOUT_LOOPS)) {
+        loops++;
+    }
+    bool osc_ready = ((RCC->CR & RCC_CR_HSIRDY) != 0UL);
+#else
     RCC->CR |= RCC_CR_HSEON;
     while (((RCC->CR & RCC_CR_HSERDY) == 0UL) && (loops < CLOCK_TIMEOUT_LOOPS)) {
         loops++;
     }
+    bool osc_ready = ((RCC->CR & RCC_CR_HSERDY) != 0UL);
+#endif
 
-    if ((RCC->CR & RCC_CR_HSERDY) != 0UL) {
+    if (osc_ready) {
         FLASH->ACR = (BTL_FLASH_WS & 0x7UL) | FLASH_ACR_PRFTBE;
 
-        uint32_t cfgr = RCC_CFGR_PPRE1_DIV2 | RCC_CFGR_PPRE2_DIV1 | RCC_CFGR_PLLSRC_HSE;
+        uint32_t cfgr = RCC_CFGR_PPRE1_DIV2 | RCC_CFGR_PPRE2_DIV1;
+#if !BTL_USE_HSI
+        cfgr |= RCC_CFGR_PLLSRC_HSE;
         if (BTL_F1_PLLXTPRE != 0UL) {
             cfgr |= RCC_CFGR_PLLXTPRE;
         }
+#endif
         cfgr |= ((BTL_F1_PLLMUL - 2UL) & 0xFUL) << RCC_CFGR_PLLMUL_SHIFT;
         RCC->CFGR = cfgr;
 
@@ -78,12 +92,22 @@ void system_clock_init(void)
     PWR->CR |= PWR_CR_VOS_F7;
 #endif
 
+#if BTL_USE_HSI
+    /* Crystal-less mode: use internal 16 MHz HSI without touching HSEON (PH0/PH1 stay free). */
+    RCC->CR |= RCC_CR_HSION;
+    while (((RCC->CR & RCC_CR_HSIRDY) == 0UL) && (loops < CLOCK_TIMEOUT_LOOPS)) {
+        loops++;
+    }
+    bool osc_ready = ((RCC->CR & RCC_CR_HSIRDY) != 0UL);
+#else
     RCC->CR |= RCC_CR_HSEON;
     while (((RCC->CR & RCC_CR_HSERDY) == 0UL) && (loops < CLOCK_TIMEOUT_LOOPS)) {
         loops++;
     }
+    bool osc_ready = ((RCC->CR & RCC_CR_HSERDY) != 0UL);
+#endif
 
-    if ((RCC->CR & RCC_CR_HSERDY) != 0UL) {
+    if (osc_ready) {
 #ifdef BTL_FAMILY_F7
         FLASH->ACR = (BTL_FLASH_WS & 0xFUL) | FLASH_ACR_PRFTEN | FLASH_ACR_ARTEN;
 #else
@@ -104,7 +128,9 @@ void system_clock_init(void)
         RCC->PLLCFGR = (BTL_PLL_M << 0) |
                        (BTL_PLL_N << 6) |
                        (BTL_PLL_P_BITS << 16) |
+#if !BTL_USE_HSI
                        RCC_PLLCFGR_PLLSRC_HSE |
+#endif
                        (BTL_PLL_Q << 24);
 
         RCC->CR |= RCC_CR_PLLON;

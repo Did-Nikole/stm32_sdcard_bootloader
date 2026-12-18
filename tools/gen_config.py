@@ -158,6 +158,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Generate stm32_sdcard_bootloader build config.")
     parser.add_argument("--out-dir", required=True)
     parser.add_argument("--mcu", default="stm32f407zet6")
+    parser.add_argument("--clk-source", default="hse", choices=["hse", "hsi"])
     parser.add_argument("--hse-hz", type=int, default=0, help="0 = use MCU default HSE")
     parser.add_argument("--led-type", default="ws2812b", choices=["ws2812b", "gpio", "none"])
     parser.add_argument("--led-port", default="B")
@@ -180,7 +181,28 @@ def main() -> None:
     args = parser.parse_args()
 
     mcu = get_mcu(args.mcu)
-    hse_hz = args.hse_hz if args.hse_hz > 0 else mcu.default_hse_hz
+    use_hsi = (args.clk_source == "hsi")
+    if use_hsi:
+        if mcu.family == "F1":
+            hse_hz = 8_000_000
+            sysclk_hz = 64_000_000  # HSI(8MHz)/2 * 16 = 64 MHz max on STM32F1
+            f1_xtpre, f1_pllmul = 0, 16
+            pllm, plln, pllp_bits, pllq = 0, 0, 0, 0
+        else:
+            hse_hz = 16_000_000     # Internal 16 MHz HSI on STM32F2/F4/F7
+            sysclk_hz = mcu.target_sysclk_hz
+            pllm, plln, pllp_bits, pllq = calc_pll_f247(hse_hz, sysclk_hz)
+            f1_xtpre, f1_pllmul = 0, 0
+    else:
+        hse_hz = args.hse_hz if args.hse_hz > 0 else mcu.default_hse_hz
+        sysclk_hz = mcu.target_sysclk_hz
+        if mcu.family == "F1":
+            f1_xtpre, f1_pllmul = calc_pll_f1(hse_hz, sysclk_hz)
+            pllm, plln, pllp_bits, pllq = 0, 0, 0, 0
+        else:
+            pllm, plln, pllp_bits, pllq = calc_pll_f247(hse_hz, sysclk_hz)
+            f1_xtpre, f1_pllmul = 0, 0
+
     led_port = parse_port(args.led_port)
     led_pin = parse_pin(args.led_pin)
     cd_port = parse_port(args.sd_cd_port)
@@ -209,16 +231,15 @@ def main() -> None:
 
     upd_name11, bak_base8 = format_fat_name11(args.upd_filename)
 
-    apb1_hz = mcu.target_sysclk_hz // mcu.apb1_div
-    apb2_hz = mcu.target_sysclk_hz // mcu.apb2_div
+    apb1_hz = sysclk_hz // mcu.apb1_div
+    apb2_hz = sysclk_hz // mcu.apb2_div
     tim6_clk_hz = apb1_hz * (2 if mcu.apb1_div > 1 else 1)
 
-    if mcu.family == "F1":
-        f1_xtpre, f1_pllmul = calc_pll_f1(hse_hz, mcu.target_sysclk_hz)
-        pllm, plln, pllp_bits, pllq = 0, 0, 0, 0
-    else:
-        pllm, plln, pllp_bits, pllq = calc_pll_f247(hse_hz, mcu.target_sysclk_hz)
-        f1_xtpre, f1_pllmul = 0, 0
+    # SDIO kernel clock: HCLK (sysclk_hz) on F1, PLL48CLK (48 MHz) on F2/F4/F7
+    sdio_clk_hz = sysclk_hz if mcu.family == "F1" else 48_000_000
+    # CLKCR divider: SDIO_CK = sdio_clk_hz / (div + 2)
+    sdio_init_div = max(0, ((sdio_clk_hz + 399_999) // 400_000) - 2)
+    sdio_xfer_div = max(0, ((sdio_clk_hz + 23_999_999) // 24_000_000) - 2)
 
     led_type_enum = {"none": 0, "gpio": 1, "ws2812b": 2}[args.led_type]
     sd_detect_enum = {"hw": 1, "sw": 0}[args.sd_detect_mode]
@@ -259,11 +280,14 @@ def main() -> None:
 #define BTL_APP_LAST_SECTOR           {mcu.app_last_sector}UL
 
 /* ---- Clock Tree ---- */
+#define BTL_USE_HSI               {1 if use_hsi else 0}
 #define BTL_HSE_HZ                {hse_hz}UL
-#define BTL_SYSCLK_HZ             {mcu.target_sysclk_hz}UL
+#define BTL_SYSCLK_HZ             {sysclk_hz}UL
 #define BTL_APB1_HZ               {apb1_hz}UL
 #define BTL_APB2_HZ               {apb2_hz}UL
 #define BTL_TIM6_CLK_HZ           {tim6_clk_hz}UL
+#define BTL_SDIO_INIT_DIV         {sdio_init_div}UL
+#define BTL_SDIO_XFER_DIV         {sdio_xfer_div}UL
 #define BTL_FLASH_WS              {mcu.flash_ws}UL
 #define BTL_APB1_DIV              {mcu.apb1_div}UL
 #define BTL_APB2_DIV              {mcu.apb2_div}UL
@@ -347,9 +371,10 @@ def main() -> None:
     with open(os.path.join(args.out_dir, "generated.mk"), "w", encoding="utf-8") as f:
         f.write(gen_mk)
 
+    clk_label = f"HSI={hse_hz // 1_000_000}MHz" if use_hsi else f"HSE={hse_hz // 1_000_000}MHz"
     print(
         f"[CFG] MCU={mcu.name} (STM32{mcu.family}, {mcu.flash_kb}KB, DEV_ID=0x{mcu.dev_id:04X}) "
-        f"SYSCLK={mcu.target_sysclk_hz // 1_000_000}MHz HSE={hse_hz // 1_000_000}MHz | "
+        f"SYSCLK={sysclk_hz // 1_000_000}MHz {clk_label} | "
         f"LED={args.led_type}@P{led_port}{led_pin} | "
         f"SDIO={args.sd_bus_width}b CD={args.sd_detect_mode} | "
         f"EEPROM={args.use_eeprom} RENAME={rename_after_update}"

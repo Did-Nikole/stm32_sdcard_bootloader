@@ -56,6 +56,9 @@ Any option can be overridden on the `make` command line or placed in an untracke
 # Example: STM32F429 with WS2812B on PB2, 4-bit SDIO, software card detect, no EEPROM
 make MCU=stm32f429zgt6 LED_TYPE=ws2812b LED_PORT=B LED_PIN=2 SD_BUS_WIDTH=4 SD_DETECT_MODE=sw USE_EEPROM=0
 
+# Example: Crystal-less STM32F407 (internal 16 MHz HSI -> 168 MHz SYSCLK, 48 MHz SDIO)
+make MCU=stm32f407zet6 CLK_SOURCE=hsi SD_DETECT_MODE=sw
+
 # Example: STM32F207 with 1-bit SDIO, active-low GPIO LED on PA5, 8 MHz crystal
 make MCU=stm32f207zgt6 HSE_HZ=8000000 LED_TYPE=gpio LED_PORT=A LED_PIN=5 LED_ACTIVE_LOW=1 SD_BUS_WIDTH=1
 ```
@@ -63,7 +66,8 @@ make MCU=stm32f207zgt6 HSE_HZ=8000000 LED_TYPE=gpio LED_PORT=A LED_PIN=5 LED_ACT
 | Variable | Default | Description |
 |---|---|---|
 | `MCU` | `stm32f407zet6` | Target MCU from `tools/mcu_db.py` |
-| `HSE_HZ` | `0` (MCU default) | External crystal frequency in Hz (PLL auto-calculated) |
+| `CLK_SOURCE` | `hse` | `hse` (external crystal) or `hsi` (crystal-less internal RC oscillator: 64 MHz on F1, 120 MHz on F2, 168 MHz on F4/F7) |
+| `HSE_HZ` | `0` (MCU default) | External crystal frequency in Hz when `CLK_SOURCE=hse` (PLL auto-calculated) |
 | `LED_TYPE` | `ws2812b` | `ws2812b`, `gpio`, or `none` |
 | `LED_PORT` / `LED_PIN` | `B` / `2` | GPIO port (`A..I`) and pin (`0..15`) |
 | `LED_ACTIVE_LOW` | `0` | `1` for active-low `gpio` LED |
