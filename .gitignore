@@ -1,0 +1,12 @@
+build/
+config.mk
+__pycache__/
+tools/__pycache__/
+*.pyc
+*.o
+*.elf
+*.bin
+*.hex
+*.map
+*.upd
+.cache/
